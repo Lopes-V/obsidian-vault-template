@@ -1,0 +1,3 @@
+# Notas: em edição concorrente, manter as linhas dos dois lados (nunca gera conflito, nunca descarta conteúdo)
+*.md merge=union
+* text=auto eol=lf

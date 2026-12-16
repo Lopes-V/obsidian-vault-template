@@ -1,0 +1,82 @@
+name: Normalizar nomes de notas
+
+# Por padrão só SIMULA e mostra o relatório no resumo do job.
+# Para aplicar de verdade: crie a variável de repositório NORMALIZE_APPLY = true
+# (Settings > Secrets and variables > Actions > Variables) ou rode manualmente
+# com apply = true.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Aplicar os renomes (false = só simular)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: normalize-names
+  cancel-in-progress: false
+
+jobs:
+  normalize:
+    # Não roda no próprio repositório do template, só nos vaults criados a partir dele.
+    if: ${{ github.repository != 'Lopes-V/obsidian-vault-template' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Testes do script
+        shell: bash
+        run: python3 -m unittest discover -s tests
+
+      - name: Definir modo
+        id: mode
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_APPLY: ${{ inputs.apply }}
+          VAR_APPLY: ${{ vars.NORMALIZE_APPLY }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then v="$INPUT_APPLY"; else v="$VAR_APPLY"; fi
+          if [ "$v" = "true" ]; then echo "apply=true" >> "$GITHUB_OUTPUT"; else echo "apply=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Relatório (simulação)
+        shell: bash
+        run: |
+          python3 scripts/normalize_names.py --min-age-minutes 60 --max-renames 50 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Aplicar com backup
+        if: steps.mode.outputs.apply == 'true'
+        shell: bash
+        run: |
+          set +e
+          python3 scripts/normalize_names.py --check --min-age-minutes 60 --max-renames 50 > /dev/null
+          rc=$?
+          set -e
+          if [ "$rc" = "2" ]; then echo "Disjuntor acionado: nada foi alterado."; exit 1; fi
+          if [ "$rc" != "10" ]; then echo "Nada a renomear."; exit 0; fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Backup: tag imutável + branch "backup" apontando para o estado anterior.
+          stamp="$(date -u +%Y%m%d-%H%M%S)"
+          git tag "backup/pre-normalize-$stamp" HEAD
+          git push origin "refs/tags/backup/pre-normalize-$stamp"
+          git push --force origin HEAD:refs/heads/backup
+
+          python3 scripts/normalize_names.py --apply --min-age-minutes 60 --max-renames 50
+          git add -A
+          if git diff --cached --quiet; then echo "Sem mudanças."; exit 0; fi
+          git commit -m "chore: normaliza nomes de notas (automático)"
+          if ! git push origin HEAD:main; then
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

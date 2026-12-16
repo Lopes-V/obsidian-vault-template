@@ -1,0 +1,19 @@
+{
+  "commitMessage": "vault backup: {{date}}",
+  "autoCommitMessage": "vault backup: {{date}} ({{hostname}})",
+  "commitDateFormat": "YYYY-MM-DD HH:mm:ss",
+  "autoSaveInterval": 5,
+  "autoPushInterval": 5,
+  "autoPullInterval": 5,
+  "autoPullOnBoot": true,
+  "autoBackupAfterFileChange": false,
+  "differentIntervalCommitAndPush": true,
+  "pullBeforePush": true,
+  "syncMethod": "merge",
+  "mergeStrategy": "none",
+  "disablePush": false,
+  "disablePopups": false,
+  "disablePopupsForNoChanges": true,
+  "showErrorNotices": true,
+  "autoStageOnEmptyIndex": true
+}
